@@ -1,0 +1,16 @@
+[package]
+name = "pdfana"
+version = "0.1.0"
+edition = "2021"
+description = "PDF 全文分析工具 - 提取元数据与文本内容，进行统计分析，支持终端/Markdown/JSON 三种输出"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tempfile = "3"
+clap = { version = "4", features = ["derive"] }
+colored = "3.1"
+chrono = { version = "0.4", features = ["serde"] }

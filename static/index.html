@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDFana - PDF 全文分析工具</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f5f7fa;color:#1a1a2e;min-height:100vh}
+.header{background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;padding:24px 32px}
+.header h1{font-size:24px;font-weight:700}
+.header p{font-size:14px;color:#a0aec0;margin-top:4px}
+.container{max-width:960px;margin:0 auto;padding:24px 16px}
+
+.upload-zone{border:2px dashed #cbd5e0;border-radius:12px;padding:48px 24px;text-align:center;background:#fff;cursor:pointer;transition:all .2s;margin-bottom:24px}
+.upload-zone:hover,.upload-zone.dragover{border-color:#4299e1;background:#ebf8ff}
+.upload-zone .icon{font-size:48px;color:#4299e1;margin-bottom:12px}
+.upload-zone .text{font-size:16px;color:#4a5568}
+.upload-zone .hint{font-size:13px;color:#a0aec0;margin-top:8px}
+.upload-zone input{display:none}
+
+.loading{text-align:center;padding:40px;display:none}
+.spinner{width:40px;height:40px;border:4px solid #e2e8f0;border-top-color:#4299e1;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading .text{color:#4a5568;font-size:15px}
+
+.error{background:#fff5f5;border-left:4px solid #fc8181;padding:16px;border-radius:8px;margin-bottom:24px;display:none}
+.error .title{font-weight:600;color:#c53030;margin-bottom:4px}
+.error .msg{color:#742a2a;font-size:14px}
+
+.results{display:none}
+.card{background:#fff;border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h3{font-size:16px;font-weight:600;color:#2d3748;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:640px){.grid-2{grid-template-columns:1fr}}
+
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.stat-item{text-align:center;padding:12px;background:#f7fafc;border-radius:8px}
+.stat-item .value{font-size:24px;font-weight:700;color:#2b6cb0}
+.stat-item .label{font-size:12px;color:#718096;margin-top:4px}
+
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{font-weight:600;color:#4a5568;font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+tr:hover td{background:#f7fafc}
+
+.freq-list{list-style:none}
+.freq-list li{padding:6px 0;display:flex;align-items:center;gap:12px;font-size:14px;border-bottom:1px solid #f0f0f0}
+.freq-list .rank{width:24px;height:24px;background:#4299e1;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+.freq-list .word{flex:1}
+.freq-list .count{color:#718096;font-size:13px}
+.freq-bar{height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;flex:0 0 120px}
+.freq-bar-inner{height:100%;background:#4299e1;border-radius:3px;transition:width .5s}
+
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600}
+.tag-zh{background:#feebc8;color:#c05621}
+.tag-en{background:#bee3f8;color:#2b6cb0}
+
+.footer{text-align:center;padding:24px;color:#a0aec0;font-size:13px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>PDFana</h1>
+  <p>PDF 全文分析工具</p>
+</div>
+
+<div class="container">
+  <div class="upload-zone" id="uploadZone">
+    <div class="icon">&#x1F4C4;</div>
+    <div class="text">拖拽 PDF 文件到此处，或点击选择文件</div>
+    <div class="hint">支持 .pdf 格式</div>
+    <input type="file" id="fileInput" accept=".pdf">
+  </div>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <div class="text">正在分析 PDF 文件...</div>
+  </div>
+
+  <div class="error" id="error">
+    <div class="title">分析失败</div>
+    <div class="msg" id="errorMsg"></div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="grid-2">
+      <div class="card" id="fileInfoCard">
+        <h3>文件信息</h3>
+        <div id="fileInfoContent"></div>
+      </div>
+      <div class="card" id="metadataCard">
+        <h3>元数据</h3>
+        <div id="metadataContent"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>文本统计</h3>
+      <div class="stat-grid" id="statsGrid"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>分页详情</h3>
+        <div style="overflow-x:auto"><table><thead><tr><th>页码</th><th>字符数</th><th>词数</th><th>文本预览</th></tr></thead><tbody id="pagesTable"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h3>高频词汇</h3>
+        <ul class="freq-list" id="freqList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">pdfana v0.1.0</div>
+</div>
+
+<script>
+const zone=document.getElementById('uploadZone');
+const input=document.getElementById('fileInput');
+const loading=document.getElementById('loading');
+const error=document.getElementById('error');
+const errorMsg=document.getElementById('errorMsg');
+const results=document.getElementById('results');
+
+zone.addEventListener('click',()=>input.click());
+zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('dragover')});
+zone.addEventListener('dragleave',()=>zone.classList.remove('dragover'));
+zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('dragover');if(e.dataTransfer.files.length)handleFile(e.dataTransfer.files[0])});
+input.addEventListener('change',()=>{if(input.files.length)handleFile(input.files[0])});
+
+function handleFile(file){
+  if(!file.name.toLowerCase().endsWith('.pdf')){showError('请选择 PDF 文件');return}
+  showLoading();
+  const reader=new FileReader();
+  reader.onload=async function(){
+    const data=reader.result.split(',')[1];
+    try{
+      const resp=await fetch('/api/analyze',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({filename:file.name,data})
+      });
+      if(!resp.ok){const err=await resp.json();throw new Error(err.error||'服务器错误')}
+      const result=await resp.json();
+      showResults(result);
+    }catch(e){showError(e.message)}
+  };
+  reader.onerror=()=>showError('文件读取失败');
+  reader.readAsDataURL(file);
+}
+
+function showLoading(){loading.style.display='block';error.style.display='none';results.style.display='none'}
+function showError(msg){loading.style.display='none';results.style.display='none';error.style.display='block';errorMsg.textContent=msg}
+
+function showResults(r){
+  loading.style.display='none';error.style.display='none';results.style.display='block';
+  document.getElementById('fileInfoContent').innerHTML='<table><tbody>'+
+    '<tr><td>文件名</td><td>'+esc(r.file_name||r.file_path.split('/').pop()||r.file_path.split('\\\\').pop())+'</td></tr>'+
+    '<tr><td>大小</td><td>'+r.file_size_formatted+'</td></tr>'+
+    '<tr><td>PDF 版本</td><td>'+r.metadata.pdf_version+'</td></tr>'+
+    '<tr><td>页数</td><td>'+r.metadata.page_count+'</td></tr>'+
+    '</tbody></table>';
+
+  let md='<table><tbody>';
+  const m=r.metadata;
+  if(m.title)md+='<tr><td>标题</td><td>'+esc(m.title)+'</td></tr>';
+  if(m.author)md+='<tr><td>作者</td><td>'+esc(m.author)+'</td></tr>';
+  if(m.subject)md+='<tr><td>主题</td><td>'+esc(m.subject)+'</td></tr>';
+  if(m.creator)md+='<tr><td>创建程序</td><td>'+esc(m.creator)+'</td></tr>';
+  if(m.producer)md+='<tr><td>生产者</td><td>'+esc(m.producer)+'</td></tr>';
+  if(m.creation_date)md+='<tr><td>创建日期</td><td>'+esc(m.creation_date)+'</td></tr>';
+  if(m.mod_date)md+='<tr><td>修改日期</td><td>'+esc(m.mod_date)+'</td></tr>';
+  md+='</tbody></table>';
+  if(!m.title&&!m.author&&!m.subject)md='<p style="color:#a0aec0;font-size:14px">无元数据信息</p>';
+  document.getElementById('metadataContent').innerHTML=md;
+
+  const s=r.statistics;
+  let langHtml='';
+  const langs=[];
+  if(s.has_chinese)langs.push('<span class="tag tag-zh">中文</span>');
+  if(s.has_english)langs.push('<span class="tag tag-en">英文</span>');
+  langHtml=langs.length?langs.join(' '):'<span style="color:#a0aec0">未知</span>';
+
+  document.getElementById('statsGrid').innerHTML=
+    '<div class="stat-item"><div class="value">'+s.total_chars+'</div><div class="label">总字符数</div></div>'+
+    '<div class="stat-item"><div class="value">'+s.total_words+'</div><div class="label">总词数</div></div>'+
+    '<div class="stat-item"><div class="value">'+s.total_lines+'</div><div class="label">总行数</div></div>'+
+    '<div class="stat-item"><div class="value">'+langHtml+'</div><div class="label">语言</div></div>'+
+    '<div class="stat-item"><div class="value">'+s.avg_word_length.toFixed(2)+'</div><div class="label">平均词长</div></div>'+
+    '<div class="stat-item"><div class="value">'+s.unique_words+'</div><div class="label">唯一词数</div></div>';
+
+  let pt='';
+  const pages=r.pages||[];
+  for(let i=0;i<pages.length;i++){
+    const p=pages[i];
+    const cp=(s.chars_per_page&&s.chars_per_page[i])||0;
+    const wp=(s.words_per_page&&s.words_per_page[i])||0;
+    pt+='<tr><td>'+p.number+'</td><td>'+cp+'</td><td>'+wp+'</td><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.text_preview||'')+'</td></tr>';
+  }
+  document.getElementById('pagesTable').innerHTML=pt||'<tr><td colspan="4" style="text-align:center;color:#a0aec0">无页面数据</td></tr>';
+
+  let fl='';
+  const freq=s.word_frequency||[];
+  const maxCount=freq.length?freq[0].count:1;
+  for(let i=0;i<freq.length;i++){
+    const f=freq[i];
+    const pct=f.count/maxCount*100;
+    fl+='<li><span class="rank">'+(i+1)+'</span><span class="word">'+esc(f.word)+'</span><span class="count">'+f.count+' 次</span><div class="freq-bar"><div class="freq-bar-inner" style="width:'+pct+'%"></div></div></li>';
+  }
+  document.getElementById('freqList').innerHTML=fl||'<li style="color:#a0aec0;justify-content:center">暂无词汇数据</li>';
+}
+
+function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
+</script>
+</body>
+</html>
